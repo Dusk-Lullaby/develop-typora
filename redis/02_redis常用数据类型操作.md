@@ -402,8 +402,7 @@ Redis有序集合zset与普通集合set非常相似，是一个没有重复元�
 1) "curry"
 2) "durant"
 3) "kobe"
-127.0.0.1:6379> zrange user 0 -1 withscores # 显示zset集合中的所有值 包括元素对
-应的分数
+127.0.0.1:6379> zrange user 0 -1 withscores # 显示zset集合中的所有值 包括元素对应的分数
 1) "curry"
 2) "82"
 3) "durant"
