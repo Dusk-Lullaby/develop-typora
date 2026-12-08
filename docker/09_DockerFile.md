@@ -214,3 +214,267 @@ ENTRYPOINT可以和CMD一起用，一般是变参才会使用 CMD ，这里的 C
 ## 4. DockerFile案例
 
 需求：自定义镜像centos。要求Centos7镜像具备vim+ifconfig+jdk8
+
+### 4.1 前期准备工作
+
+前期准备工作：准备centos7镜像。
+
+```shell
+[root@shjava101 ~]# docker search centos
+[root@shjava101 ~]# docker pull centos:7
+```
+
+现在我们通过centos镜像来运行centos这个容器：
+
+```shell
+[root@shjava101 ~]# docker run -it 5d0da3dc9764 /bin/bash
+[root@08f77f750842 /]# vim a.txt
+bash: vim: command not found
+[root@08f77f750842 /]# ifconfig
+bash: ifconfig: command not found
+[root@08f77f750842 /]# java -version
+bash: java: command not found
+```
+
+我们发现这个centos容器里面vim ifconfig 工具以及java8的环境都没有。因为我们现在运行的centos7容器只具备最基本的环境。我们需要自己进行相关功能的加强。
+
+### 4.2 编写dockerfile文件
+
+第一步：新开一个命令窗口，新建一个文件夹myfile，并上传一个linux版本的jdk
+
+```shell
+[root@shjava101 ~]# cd /
+[root@shjava101 /]# mkdir myfile
+[root@shjava101 /]# cd myfile/
+[root@shjava101 myfile]# pwd
+/myfile
+[root@shjava101 myfile]# ll
+total 185312
+-rw-r--r--. 1 root root 189756259 Jan 22 21:06 jdk-8u161-linux-x64.tar.gz
+```
+
+第二步：编写Dockerfile文件
+
+在myfile目录下面，编写DockerFile文件，注意文件名称首字母一定要是大写的D。
+
+```shell
+[root@shjava101 ~]# vim Dockerfile
+```
+
+并在文件里面编写如下内容：
+
+```shell
+FROM centos:7
+MAINTAINER krisswen<krisswen@sina.cn>
+ENV MYPATH /usr/local
+WORKDIR $MYPATH
+#安装vim编辑器
+RUN yum -y install vim
+#安装ifconfig命令查看网络IP
+RUN yum -y install net-tools
+#安装java8及lib库
+RUN yum -y install glibc.i686
+RUN mkdir /usr/local/java
+#ADD 是相对路径jar,把jdk-8u161-linux-x64.tar.gz添加到容器中,安装包必须要和Dockerfile文件在同一位置
+ADD jdk-8u161-linux-x64.tar.gz /usr/local/java/
+#配置java环境变量
+ENV JAVA_HOME /usr/local/java/jdk1.8.0_161
+ENV JRE_HOME $JAVA_HOME/jre
+ENV CLASSPATH $JAVA_HOME/lib/dt.jar:$JAVA_HOME/lib/tools.jar:$JRE_HOME/lib:$CLASSPATH
+ENV PATH $JAVA_HOME/bin:$PATH
+EXPOSE 80
+
+CMD echo $MYPATH
+CMD echo "success--------------ok"
+CMD /bin/bash
+```
+
+第三步：运行Dockerfile
+
+```shell
+docker build -t 镜像名称:标签名称 .
+```
+
+**注意：标签名称后面有个空格和点**
+
+```shell
+[root@shjava101 myfile]# docker build -t newcentos7:1.0 .
+```
+
+第四步：运行镜像
+
+```shell
+[root@shjava101 myfile]# docker run -it 12394db42321 /bin/bash
+```
+
+### 4.3 虚悬镜像
+
+镜像名称和标签都为 <none> 的镜像就是虚悬镜像。当我们在重构镜像的过程中有可能产生虚悬镜像。这种镜像没有实际的价值，一般需要将其删除。
+
+![](img/虚悬镜像.png)
+
+我们也可以自己构建一个虚悬镜像。
+
+```shell
+[root@shjava101 myfile]# mkdir test
+[root@shjava101 myfile]# cd test
+[root@shjava101 test]# vim Dockerfile
+```
+
+在Dockerfile文件中输入以下内容：
+
+```shell
+FROM mysql:5.7
+CMD echo 'success'
+```
+
+保存并退出，build镜像：
+
+```shell
+[root@shjava101 test]# docker build .
+```
+
+现在我们需要查看所有的虚悬镜像，然后将所有的虚悬镜像全部删除：
+
+```shell
+[root@shjava101 test]# docker image ls -f dangling=true # 查看所有的虚悬镜像
+REPOSITORY TAG IMAGE ID CREATED SIZE
+<none> <none> 2c4e05432405 4 minutes ago 448MB
+<none> <none> e2727622a1a7 28 minutes ago 231MB
+[root@shjava101 test]# docker image prune # 删除所有的虚悬镜像
+WARNING! This will remove all dangling images.
+Are you sure you want to continue? [y/N] y
+```
+
+
+
+## 5. 使用Dockerfile进行微服务部署
+
+### 5.1 编写一个微服务
+
+第一步：引入依赖
+
+```xml
+<parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>2.5.6</version>
+</parent>
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+        <version>2.5.6</version>
+    </dependency>
+</dependencies>
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-maven-plugin</artifactId>
+        </plugin>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-resources-plugin</artifactId>
+            <version>3.1.0</version>
+        </plugin>
+    </plugins>
+</build>
+```
+
+第二步：编写启动类
+
+```java
+@SpringBootApplication
+public class App {
+    public static void main(String[] args) {
+        SpringApplication.run(App.class,args);
+    }
+}
+```
+
+第三步：编写配置文件application.yml
+
+```yml
+server:
+	port: 7001
+```
+
+第四步：编写controller
+
+```java
+@RestController
+@RequestMapping("demo1")
+public class HelloController {
+    @RequestMapping("hello")
+    public String hello(){
+        return "hello,docker....";
+    }
+}
+```
+
+第五步：运行package命令，打成jar包
+
+![](img/jar.png)
+
+第六步：将打好的jar包上传至指定目录
+
+```shell
+[root@shjava101 myfile]# mkdir springboot
+[root@shjava101 myfile]# cd springboot/
+[root@shjava101 springboot]# ll
+total 4
+-rw-r--r--. 1 root root 3089 Jan 22 22:43 docker-springboot-project-1.0-
+SNAPSHOT.jar
+```
+
+### 5.2 编写Dockerfile，打成jar包
+
+使用vim命令创建Dockerfile文件，并输入以下内容：
+
+```shell
+# 基础镜像使用java
+FROM java:8
+# 作者
+MAINTAINER wen
+# VOLUME 指定临时文件目录为/tmp，在主机/var/lib/docker目录下创建了一个临时文件并链接到容器的/tmp
+VOLUME /tmp
+# 将jar包添加到容器中并更名为springboot_docker.jar
+ADD docker-springboot-project-1.0-SNAPSHOT.jar springboot_docker.jar
+# touch命令的作用是修改这个文件的访问时间和修改时间为当前时间,不会修改文件的内容。
+RUN bash -c 'touch /springboot_docker.jar'
+ENTRYPOINT ["java","-jar","/springboot_docker.jar"]
+#暴露7001端口作为微服务
+EXPOSE 7001
+```
+
+保存并退出之后，接下来使用Dockerfile文件打成镜像：
+
+```shell
+[root@shjava101 springboot]# docker build -t springboot_docker:1.1 .
+```
+
+### 5.3 运行容器，访问并测试
+
+首先我们查看镜像是否打包成功:
+
+```shell
+[root@shjava101 springboot]# docker images
+REPOSITORY TAG IMAGE ID
+CREATED SIZE
+springboot_docker 1.1 9f07e1ccb71c 5
+minutes ago 643MB
+```
+
+接下来我们通过镜像运行一个容器：
+
+```shell
+[root@shjava101 springboot]# docker run -d -p 7001:7001 springboot_docker:1.1
+073e9b29cd18efd45fc2cc9a6846fcea062f966d3408aabd81121fc77f8c6425
+[root@shjava101 springboot]# docker ps
+CONTAINER ID IMAGE COMMAND CREATED
+STATUS PORTS NAMES
+073e9b29cd18 springboot_docker:1.1 "java -jar /springbo…" 3 seconds ago
+Up 2 seconds 0.0.0.0:7001->7001/tcp, :::7001->7001/tcp eager_hodgkin
+```
+
